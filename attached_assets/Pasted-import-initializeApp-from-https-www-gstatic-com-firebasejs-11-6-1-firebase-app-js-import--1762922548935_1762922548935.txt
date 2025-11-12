@@ -1,0 +1,335 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import { getFirestore, collection, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAKvY3tQLcuJcyfwJFrF6DmqBghKH3rFOA",
+  authDomain: "a-descending-order-of-gr-fdbef.firebaseapp.com",
+  projectId: "a-descending-order-of-gr-fdbef",
+  storageBucket: "a-descending-order-of-gr-fdbef.appspot.com",
+  messagingSenderId: "795334715918",
+  appId: "1:795334715918:web:7f5ddca330236291786a5f",
+  measurementId: "G-944VS52NLP"
+};
+
+initializeApp(firebaseConfig);
+const db = getFirestore();
+
+let records = [];
+let currentSorts = [];
+
+async function fetchRecords() {
+  records = [];
+  const snap = await getDocs(collection(db, "grades"));
+  snap.forEach(doc => {
+    const data = doc.data();
+    const tsObj = data.timestamp?.toDate ? data.timestamp.toDate() : new Date();
+    const year = tsObj.getFullYear();
+    const month = tsObj.getMonth() + 1;
+    const term = month >= 3 && month <= 8 ? "1학기" : month >= 9 ? "2학기" : "-";
+    const exam = term === "1학기" && month >= 4 && month <= 5 ? "중간고사" :
+                 term === "1학기" && month >= 7 && month <= 8 ? "기말고사" :
+                 term === "2학기" && month >= 9 && month <= 10 ? "중간고사" :
+                 term === "2학기" && month >= 11 && month <= 12 ? "기말고사" : "-";
+    
+    const rawScores = data.rawScores ?? [];
+    const totalStudents = rawScores.length;
+    const gradeSystem = Object.keys(data.buckets ?? {}).length === 5 ? "5등급제" : "9등급제";
+    const cutRatios = gradeSystem === "5등급제" ? 
+      { 1: 0.10, 2: 0.34, 3: 0.66, 4: 0.90, 5: 1.00 } :
+      { 1: 0.04, 2: 0.11, 3: 0.23, 4: 0.40, 5: 0.60, 6: 0.77, 7: 0.89, 8: 0.96, 9: 1.00 };
+    
+    // 점수별 등수 계산
+    const scoreRanks = {};
+    let rank = 1;
+    const sorted = [...rawScores].sort((a, b) => b - a);
+    sorted.forEach((score, i) => {
+      if (i > 0 && score !== sorted[i - 1]) rank = i + 1;
+      scoreRanks[score] = scoreRanks[score] || { start: rank, count: 0 };
+      scoreRanks[score].count++;
+    });
+    
+    // 동점자 재배치로 buckets 재구성
+    const buckets = {};
+    const grades = gradeSystem === "5등급제" ? [1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    let currentIndex = 0;
+    for (const grade of grades) {
+      buckets[grade] = [];
+      const cutRank = totalStudents > 0 ? Math.round(cutRatios[grade] * totalStudents) : 0;
+      while (currentIndex < sorted.length) {
+        const score = sorted[currentIndex];
+        const { start, count } = scoreRanks[score];
+        if (start + count - 1 <= cutRank) {
+          buckets[grade].push(...Array(count).fill(score));
+          currentIndex += count;
+        } else {
+          break;
+        }
+      }
+    }
+    
+    // 남은 점수 최하 등급에 배치
+    while (currentIndex < sorted.length) {
+      const score = sorted[currentIndex];
+      const { count } = scoreRanks[score];
+      buckets[grades[grades.length - 1]].push(...Array(count).fill(score));
+      currentIndex += count;
+    }
+    
+    records.push({
+      tsObj,
+      timestamp: tsObj.getTime(),
+      year,
+      term,
+      exam,
+      subject: data.subject ?? "-",
+      avg: data.average != null ? parseFloat(data.average).toFixed(2) : null,
+      std: data.stddev != null ? parseFloat(data.stddev).toFixed(2) : null,
+      rawScores,
+      sorted, // sorted 추가로 등급컷 계산에 사용
+      buckets
+    });
+  });
+  sortAndRender();
+  attachSortHandlers();
+}
+
+function renderTable() {
+  const tbody = document.querySelector("#historyTable tbody");
+  tbody.innerHTML = "";
+  
+  records.forEach(rec => {
+    const row = document.createElement("tr");
+    row.className = "history-row";
+    row.innerHTML = `
+      <td>${rec.year}</td>
+      <td>${rec.term}</td>
+      <td>${rec.exam}</td>
+      <td>${rec.subject}</td>
+      <td>${rec.avg ?? "-"}</td>
+      <td>${rec.std ?? "-"}</td>
+      <td>${rec.tsObj.toLocaleString()}</td>
+    `;
+    
+    row.addEventListener("click", () => toggleDetailRow(rec, row));
+    tbody.append(row);
+  });
+}
+
+function toggleDetailRow(rec, row) {
+  const next = row.nextElementSibling;
+  if (next?.classList.contains("detail-row")) return next.remove();
+  
+  const detailRow = document.createElement("tr");
+  detailRow.className = "detail-row";
+  const detailCell = document.createElement("td");
+  detailCell.colSpan = 7;
+  
+  const container = document.createElement("div");
+  container.className = "detail-container";
+  
+  const split = document.createElement("div");
+  split.className = "detail-split";
+  
+  const viewPanel = document.createElement("div");
+  viewPanel.className = "view-panel";
+  
+  const btnChart = document.createElement("button");
+  btnChart.className = "toggle-btn";
+  btnChart.textContent = "→";
+  
+  const btnTable = document.createElement("button");
+  btnTable.className = "toggle-btn hide";
+  btnTable.textContent = "←";
+  
+  const tableView = document.createElement("div");
+  tableView.className = "content active";
+  
+  const detailTable = document.createElement("table");
+  detailTable.className = "detail-table";
+  detailTable.innerHTML = `
+    <thead>
+      <tr>
+        <th>등급</th>
+        <th>점수 범위</th>
+        <th>등급 컷</th>
+        <th>등급컷 절대값</th>
+        <th>동점자</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  `;
+  const dtBody = detailTable.querySelector("tbody");
+  
+  const gradeSystem = Object.keys(rec.buckets).length === 5 ? "5등급제" : "9등급제";
+  const cutRatios = gradeSystem === "5등급제" ? 
+    { 1: 0.10, 2: 0.34, 3: 0.66, 4: 0.90, 5: 1.00 } :
+    { 1: 0.04, 2: 0.11, 3: 0.23, 4: 0.40, 5: 0.60, 6: 0.77, 7: 0.89, 8: 0.96, 9: 1.00 };
+  const totalStudents = rec.rawScores.length;
+  
+  Object.keys(rec.buckets).forEach(grade => {
+    const scores = rec.buckets[grade];
+    const rangeText = scores.length ? 
+      scores[0] === scores[scores.length - 1] ? `${scores[0]}점` : 
+      `${Math.max(...scores)}점 ~ ${Math.min(...scores)}점` : "-";
+    const cutText = scores.length ? 
+      `${rec.sorted.lastIndexOf(scores[scores.length - 1]) + 1}등` : "-";
+    const absCutText = totalStudents > 0 ? 
+      `${Math.round(cutRatios[grade] * totalStudents)}등` : "-";
+    const tieText = scores.length ? 
+      Object.entries(scores.reduce((m, s) => { m[s] = (m[s] || 0) + 1; return m; }, {}))
+        .filter(([, c]) => c > 1)
+        .sort((a, b) => b[0] - a[0])
+        .map(([s, c]) => `${s}점(${c}명)`)
+        .join(", ") || "-" : "-";
+    
+    dtBody.insertAdjacentHTML("beforeend", `
+      <tr>
+        <td>${grade}등급</td>
+        <td>${rangeText}</td>
+        <td>${cutText}</td>
+        <td>${absCutText}</td>
+        <td>${tieText}</td>
+      </tr>
+    `);
+  });
+  
+  const statsTable = document.createElement("table");
+  statsTable.className = "stats-summary";
+  statsTable.innerHTML = `
+    <thead><tr><th>평균</th><th>표준편차</th></tr></thead>
+    <tbody><tr><td>${rec.avg ?? "-"}</td><td>${rec.std ?? "-"}</td></tr></tbody>
+  `;
+  
+  tableView.append(detailTable, statsTable);
+  
+  const chartView = document.createElement("div");
+  chartView.className = "content";
+  const canvas = document.createElement("canvas");
+  canvas.width = 960;
+  canvas.height = 540;
+  chartView.append(canvas);
+  
+  viewPanel.append(btnChart, btnTable, tableView, chartView);
+  
+  const lookupPanel = document.createElement("div");
+  lookupPanel.className = "lookup-panel";
+  lookupPanel.innerHTML = `
+    <h3>내 점수 등수 확인</h3>
+    <input type="number" class="lookupScore" placeholder="학생 점수 입력"/>
+    <button class="lookupBtn">개인 등수 조회</button>
+    <p class="lookupResult">등수</p>
+  `;
+  
+  split.append(viewPanel, lookupPanel);
+  container.append(split);
+  detailCell.append(container);
+  detailRow.append(detailCell);
+  row.after(detailRow);
+  
+  btnChart.addEventListener("click", () => {
+    tableView.className = "content";
+    chartView.className = "content active";
+    btnChart.className = "toggle-btn hide";
+    btnTable.className = "toggle-btn";
+    drawHistogram(rec.rawScores, canvas);
+  });
+  
+  btnTable.addEventListener("click", () => {
+    chartView.className = "content";
+    tableView.className = "content active";
+    btnTable.className = "toggle-btn hide";
+    btnChart.className = "toggle-btn";
+  });
+  
+  const scoreInput = lookupPanel.querySelector(".lookupScore");
+  const lookupBtn = lookupPanel.querySelector(".lookupBtn");
+  const resultP = lookupPanel.querySelector(".lookupResult");
+  
+  const lookupRank = () => {
+    const score = parseFloat(scoreInput.value);
+    if (isNaN(score)) return alert("점수를 입력하세요!");
+    const idx = rec.rawScores.lastIndexOf(score);
+    if (idx !== -1) return resultP.textContent = `${idx + 1}등`;
+    const pos = rec.rawScores.findIndex(s => s < score);
+    const low = pos === -1 ? rec.rawScores.length : pos || 1;
+    const high = pos === -1 ? rec.rawScores.length : pos + 1;
+    resultP.textContent = `${low}등~${high}등`;
+  };
+  
+  lookupBtn.addEventListener("click", lookupRank);
+  scoreInput.addEventListener("keydown", e => e.key === "Enter" && lookupRank());
+}
+
+function sortAndRender() {
+  records.sort((a, b) => {
+    for (const { key, direction } of currentSorts) {
+      const va = a[key], vb = b[key];
+      if (va == null && vb == null) continue;
+      if (va == null) return 1;
+      if (vb == null) return -1;
+      const cmp = va > vb ? 1 : va < vb ? -1 : 0;
+      if (cmp) return direction === "asc" ? cmp : -cmp;
+    }
+    return 0;
+  });
+  renderTable();
+  document.querySelectorAll("#historyTable th.sortable").forEach(th => {
+    th.classList.remove("asc", "desc");
+    const sort = currentSorts.find(s => s.key === th.dataset.key);
+    if (sort) th.classList.add(sort.direction);
+  });
+}
+
+function attachSortHandlers() {
+  document.querySelectorAll("#historyTable th.sortable").forEach(th => {
+    th.addEventListener("click", () => {
+      const key = th.dataset.key;
+      const idx = currentSorts.findIndex(s => s.key === key);
+      if (idx === -1) currentSorts.push({ key, direction: "desc" });
+      else if (currentSorts[idx].direction === "desc") currentSorts[idx].direction = "asc";
+      else currentSorts.splice(idx, 1);
+      sortAndRender();
+    });
+  });
+}
+
+function drawHistogram(scores, canvas) {
+  const bins = [
+    { label: "100점", min: 100, max: 100 },
+    { label: "90점대", min: 90, max: 99 },
+    { label: "80점대", min: 80, max: 89 },
+    { label: "70점대", min: 70, max: 79 },
+    { label: "60점대", min: 60, max: 69 },
+    { label: "50점대", min: 50, max: 59 },
+    { label: "40점대", min: 40, max: 49 },
+    { label: "30점대", min: 30, max: 39 },
+    { label: "20점대", min: 20, max: 29 },
+    { label: "10점대", min: 10, max: 19 },
+    { label: "10점 이하", min: 0, max: 9 }
+  ];
+  const counts = bins.map(b => 
+    scores.filter(s => s >= b.min && (b.max === 100 ? s <= b.max : s < b.max)).length
+  );
+  
+  new Chart(canvas.getContext("2d"), {
+    type: "bar",
+    data: {
+      labels: bins.map(b => b.label),
+      datasets: [{ label: "인원 수", data: counts }]
+    },
+    options: {
+      responsive: false,
+      maintainAspectRatio: false,
+      scales: {
+        y: { beginAtZero: true, title: { display: true, text: "명" } },
+        x: { title: { display: true, text: "점수 구간" } }
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: c => `${c.parsed.y}명` } }
+      }
+    }
+  });
+}
+
+window.addEventListener("DOMContentLoaded", fetchRecords);

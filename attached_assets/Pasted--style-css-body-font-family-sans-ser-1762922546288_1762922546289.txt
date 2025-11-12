@@ -1,0 +1,152 @@
+/* style.css */
+/* ──────────────── 기본 레이아웃/타이포 ─────────────── */
+body {
+  font-family: sans-serif;
+  padding: 1rem;
+  background: #f5f5f5;
+  line-height: 1.5;
+}
+h2 { margin-bottom: .5rem; }
+
+/* ──────────────── 기록(메인) 테이블 ─────────────── */
+#historyTable {
+  width: 90%;
+  margin: 1rem auto;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+#historyTable th,
+#historyTable td {
+  border: 1px solid #ddd;
+  padding: .5rem .75rem;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#historyTable th {
+  background: #fafafa;
+  font-weight: 600;
+}
+
+/* 정렬 가능한 헤더 */
+#historyTable th.sortable {
+  cursor: pointer;
+  position: relative;
+  user-select: none;
+}
+#historyTable th.sortable.asc::after { content: " ▲"; }
+#historyTable th.sortable.desc::after { content: " ▼"; }
+
+/* 메인(요약) 행 */
+tr.history-row {
+  background: #fff;
+  cursor: pointer;
+  transition: background .2s;
+}
+tr.history-row:hover { background: #f0f0f0; }
+
+/* 상세 행 */
+#historyTable tr.detail-row td {
+  overflow: visible !important;
+  white-space: normal !important;
+}
+
+/* ──────────────── 상세 영역 ─────────────── */
+.detail-container {
+  background: #fff;
+  padding: 1rem;
+  margin: .5rem 0 1.5rem;
+  border-radius: .25rem;
+  box-shadow: 0 1px 3px rgba(0,0,0,.1);
+}
+.detail-split {
+  display: flex;
+  gap: 1rem;
+}
+.view-panel {
+  flex: 3;
+  position: relative;
+}
+.lookup-panel {
+  flex: 1;
+  border-left: 1px solid #ddd;
+  padding-left: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+}
+.lookup-panel h3 { font-size: 1.2rem; text-align: center; }
+.lookup-panel input,
+.lookup-panel button {
+  width: 100%;
+  font-size: 1em;
+  padding: .5rem;
+}
+.lookup-panel button {
+  background: #4caf50;
+  color: #fff;
+  border: none;
+  border-radius: .4rem;
+  cursor: pointer;
+}
+.lookup-panel p {
+  text-align: center;
+  font-size: 1.6rem;
+  font-weight: bold;
+  color: #333;
+}
+
+/* 표/차트 내부 */
+.view-panel .toggle-btn {
+  position: absolute;
+  top: .5rem;
+  right: .5rem;
+  background: #4caf50;
+  color: #fff;
+  border: none;
+  border-radius: .25rem;
+  padding: .25rem .5rem;
+  cursor: pointer;
+  font-size: 1rem;
+}
+.toggle-btn.hide { display: none; }
+.detail-container .content { display: none; }
+.detail-container .content.active { display: block; }
+
+/* 등급 세부 테이블 */
+.detail-table {
+  width: 95%;
+  margin: 0 auto 1rem;
+  border-collapse: collapse;
+}
+.detail-table th,
+.detail-table td {
+  border: 1px solid #ddd;
+  padding: .5rem;
+  text-align: center;
+}
+.detail-table th { background: #f2f2f2; font-weight: 600; }
+
+/* 평균·표준편차 요약 */
+.stats-summary {
+  width: 50%;
+  margin: 0 auto;
+  border-collapse: collapse;
+}
+.stats-summary th,
+.stats-summary td {
+  border: 1px solid #ddd;
+  padding: .5rem;
+  text-align: center;
+}
+.stats-summary th { background: #eaeaea; font-weight: 600; }
+
+/* ──────────────── 반응형 ─────────────── */
+@media (max-width: 768px) {
+  .detail-split { flex-direction: column; }
+  .lookup-panel {
+    border-left: none;
+    padding-left: 0;
+  }
+}
