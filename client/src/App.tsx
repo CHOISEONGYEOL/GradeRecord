@@ -5,9 +5,10 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import GradeHistoryPage from "@/pages/GradeHistoryPage";
+import GradeInputPage from "@/pages/GradeInputPage";
 import AdminPage from "@/pages/AdminPage";
 import NotFound from "@/pages/not-found";
-import { LayoutDashboard, Settings } from "lucide-react";
+import { LayoutDashboard, Settings, PenTool } from "lucide-react";
 
 function Navigation() {
   const [location] = useLocation();
@@ -16,6 +17,16 @@ function Navigation() {
     <nav className="border-b bg-card">
       <div className="container mx-auto px-4 py-3">
         <div className="flex items-center gap-2">
+          <Link href="/input">
+            <Button
+              variant={location === "/input" ? "default" : "ghost"}
+              className="gap-2"
+              data-testid="link-input"
+            >
+              <PenTool className="w-4 h-4" />
+              <span>성적입력</span>
+            </Button>
+          </Link>
           <Link href="/">
             <Button
               variant={location === "/" ? "default" : "ghost"}
@@ -47,6 +58,7 @@ function Router() {
     <>
       <Navigation />
       <Switch>
+        <Route path="/input" component={GradeInputPage} />
         <Route path="/" component={GradeHistoryPage} />
         <Route path="/admin" component={AdminPage} />
         <Route component={NotFound} />

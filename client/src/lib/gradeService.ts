@@ -83,6 +83,7 @@ export async function fetchGradeRecords(): Promise<ProcessedGradeRecord[]> {
       term,
       exam,
       sorted,
+      totalStudents: data.totalStudents,
     });
   });
   
@@ -137,12 +138,13 @@ export async function addGradeRecord(data: {
   stddev: number;
   rawScores: number[];
   gradeSystem: GradeSystemType;
+  totalStudents?: number;
 }): Promise<string> {
-  const { subject, average, stddev, rawScores, gradeSystem } = data;
+  const { subject, average, stddev, rawScores, gradeSystem, totalStudents } = data;
   
   // Calculate buckets based on grade system
   const cutRatios = GRADE_CUT_RATIOS[gradeSystem];
-  const totalStudents = rawScores.length;
+  const actualTotal = totalStudents ?? rawScores.length;
   const sorted = [...rawScores].sort((a, b) => b - a);
   
   // Calculate score ranks for tie-breaking
@@ -166,7 +168,7 @@ export async function addGradeRecord(data: {
   
   for (const grade of grades) {
     buckets[grade] = [];
-    const cutRank = totalStudents > 0 ? Math.ceil(cutRatios[grade] * totalStudents) : 0;
+    const cutRank = actualTotal > 0 ? Math.ceil(cutRatios[grade] * actualTotal) : 0;
     
     while (currentIndex < sorted.length) {
       const score = sorted[currentIndex];
@@ -196,6 +198,7 @@ export async function addGradeRecord(data: {
     rawScores,
     buckets,
     timestamp: Timestamp.now(),
+    ...(totalStudents !== undefined && { totalStudents }),
   });
   
   return docRef.id;

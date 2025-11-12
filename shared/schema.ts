@@ -9,6 +9,7 @@ export interface GradeRecord {
   rawScores: number[];
   buckets: Record<number, number[]>;
   timestamp: Date;
+  totalStudents?: number; // Optional: user-provided total student count
 }
 
 // Processed grade record with computed fields
