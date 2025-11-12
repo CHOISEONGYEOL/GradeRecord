@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { fetchGradeRecords } from "@/lib/gradeService";
 import GradeHistoryTable from "@/components/GradeHistoryTable";
 import FilterPanel from "@/components/FilterPanel";
+import ExportButton from "@/components/ExportButton";
 import { Loader2 } from "lucide-react";
 
 export default function GradeHistoryPage() {
@@ -58,7 +59,10 @@ export default function GradeHistoryPage() {
   return (
     <div className="min-h-screen bg-background py-8">
       <div className="container mx-auto">
-        <h2 className="text-title text-center mb-8 text-foreground">저장된 성적 기록</h2>
+        <div className="flex items-center justify-between mb-8">
+          <h2 className="text-title text-foreground">저장된 성적 기록</h2>
+          <ExportButton records={filteredRecords} />
+        </div>
         
         <FilterPanel
           records={records || []}
