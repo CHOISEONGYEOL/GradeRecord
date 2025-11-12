@@ -1,4 +1,4 @@
-import { collection, getDocs } from "firebase/firestore";
+import { collection, getDocs, addDoc, updateDoc, deleteDoc, doc, Timestamp } from "firebase/firestore";
 import { db } from "./firebase";
 import type { GradeRecord, ProcessedGradeRecord, GradeSystemType } from "@shared/schema";
 import { GRADE_CUT_RATIOS, detectTermAndExam } from "@shared/schema";
@@ -128,4 +128,148 @@ export function calculateRank(score: number, rawScores: number[]): string {
   const rank = higherScoreIndex + 1;
   
   return `${rank}등`;
+}
+
+// Add a new grade record to Firestore
+export async function addGradeRecord(data: {
+  subject: string;
+  average: number;
+  stddev: number;
+  rawScores: number[];
+  gradeSystem: GradeSystemType;
+}): Promise<string> {
+  const { subject, average, stddev, rawScores, gradeSystem } = data;
+  
+  // Calculate buckets based on grade system
+  const cutRatios = GRADE_CUT_RATIOS[gradeSystem];
+  const totalStudents = rawScores.length;
+  const sorted = [...rawScores].sort((a, b) => b - a);
+  
+  // Calculate score ranks for tie-breaking
+  const scoreRanks: Record<number, { start: number; count: number }> = {};
+  let rank = 1;
+  
+  sorted.forEach((score, i) => {
+    if (i > 0 && score !== sorted[i - 1]) {
+      rank = i + 1;
+    }
+    if (!scoreRanks[score]) {
+      scoreRanks[score] = { start: rank, count: 0 };
+    }
+    scoreRanks[score].count++;
+  });
+  
+  // Build buckets
+  const buckets: Record<number, number[]> = {};
+  const grades = gradeSystem === "5등급제" ? [1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  let currentIndex = 0;
+  
+  for (const grade of grades) {
+    buckets[grade] = [];
+    const cutRank = totalStudents > 0 ? Math.ceil(cutRatios[grade] * totalStudents) : 0;
+    
+    while (currentIndex < sorted.length) {
+      const score = sorted[currentIndex];
+      const { start, count } = scoreRanks[score];
+      
+      if (start <= cutRank) {
+        buckets[grade].push(...Array(count).fill(score));
+        currentIndex += count;
+      } else {
+        break;
+      }
+    }
+  }
+  
+  // Place remaining scores in lowest grade
+  while (currentIndex < sorted.length) {
+    const score = sorted[currentIndex];
+    const { count } = scoreRanks[score];
+    buckets[grades[grades.length - 1]].push(...Array(count).fill(score));
+    currentIndex += count;
+  }
+  
+  const docRef = await addDoc(collection(db, "grades"), {
+    subject,
+    average,
+    stddev,
+    rawScores,
+    buckets,
+    timestamp: Timestamp.now(),
+  });
+  
+  return docRef.id;
+}
+
+// Update an existing grade record
+export async function updateGradeRecord(
+  id: string,
+  data: {
+    subject: string;
+    average: number;
+    stddev: number;
+    rawScores: number[];
+    gradeSystem: GradeSystemType;
+  }
+): Promise<void> {
+  const { subject, average, stddev, rawScores, gradeSystem } = data;
+  
+  // Recalculate buckets
+  const cutRatios = GRADE_CUT_RATIOS[gradeSystem];
+  const totalStudents = rawScores.length;
+  const sorted = [...rawScores].sort((a, b) => b - a);
+  
+  const scoreRanks: Record<number, { start: number; count: number }> = {};
+  let rank = 1;
+  
+  sorted.forEach((score, i) => {
+    if (i > 0 && score !== sorted[i - 1]) {
+      rank = i + 1;
+    }
+    if (!scoreRanks[score]) {
+      scoreRanks[score] = { start: rank, count: 0 };
+    }
+    scoreRanks[score].count++;
+  });
+  
+  const buckets: Record<number, number[]> = {};
+  const grades = gradeSystem === "5등급제" ? [1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  let currentIndex = 0;
+  
+  for (const grade of grades) {
+    buckets[grade] = [];
+    const cutRank = totalStudents > 0 ? Math.ceil(cutRatios[grade] * totalStudents) : 0;
+    
+    while (currentIndex < sorted.length) {
+      const score = sorted[currentIndex];
+      const { start, count } = scoreRanks[score];
+      
+      if (start <= cutRank) {
+        buckets[grade].push(...Array(count).fill(score));
+        currentIndex += count;
+      } else {
+        break;
+      }
+    }
+  }
+  
+  while (currentIndex < sorted.length) {
+    const score = sorted[currentIndex];
+    const { count } = scoreRanks[score];
+    buckets[grades[grades.length - 1]].push(...Array(count).fill(score));
+    currentIndex += count;
+  }
+  
+  await updateDoc(doc(db, "grades", id), {
+    subject,
+    average,
+    stddev,
+    rawScores,
+    buckets,
+  });
+}
+
+// Delete a grade record
+export async function deleteGradeRecord(id: string): Promise<void> {
+  await deleteDoc(doc(db, "grades", id));
 }

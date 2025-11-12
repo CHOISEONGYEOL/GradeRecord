@@ -8,6 +8,7 @@ Firebase Firestore를 사용하는 학생 성적 기록 관리 및 분석 시스
    - 년도, 학기, 고사, 과목, 평균, 표준편차, 등록일 표시
    - 다중 정렬 기능 (클릭하여 오름차순/내림차순 전환)
    - 행 클릭 시 상세 정보 확장
+   - 년도/학기/과목별 필터링 기능
 
 2. **등급 분포 상세 보기**
    - 5등급제 및 9등급제 지원
@@ -22,6 +23,17 @@ Firebase Firestore를 사용하는 학생 성적 기록 관리 및 분석 시스
 4. **개인 등수 조회**
    - 점수 입력으로 등수 확인
    - 동점자 처리 지원
+
+5. **데이터 내보내기**
+   - 필터링된 성적 기록을 Excel 파일로 내보내기
+   - 등급별 분포 포함
+   - 한글 파일명 자동 생성
+
+6. **관리자 패널** 
+   - 성적 기록 추가/수정/삭제 기능
+   - 원점수 입력 시 자동 등급 계산
+   - 클라이언트 기반 UI 인증 (기본 비밀번호: admin1234)
+   - 🔒 **중요**: 현재 구현은 UI 레벨 인증만 제공하며, **프로덕션 배포 전 반드시 Firestore Security Rules 적용 필요**
 
 ## 기술 스택
 - **Frontend**: React 18, TypeScript, Tailwind CSS
@@ -38,14 +50,17 @@ client/src/
 │   ├── GradeHistoryTable.tsx    # 메인 성적 테이블
 │   ├── GradeDetailView.tsx      # 상세 정보 패널
 │   ├── ScoreHistogram.tsx       # 점수 분포 차트
-│   └── RankLookup.tsx           # 등수 조회 패널
+│   ├── RankLookup.tsx           # 등수 조회 패널
+│   ├── FilterPanel.tsx          # 필터 컨트롤
+│   └── ExportButton.tsx         # Excel 내보내기
 ├── lib/
 │   ├── firebase.ts              # Firebase 초기화
-│   ├── gradeService.ts          # 데이터 fetching 및 계산 로직
+│   ├── gradeService.ts          # 데이터 fetching, CRUD, 계산 로직
 │   └── queryClient.ts           # React Query 설정
 ├── pages/
-│   └── GradeHistoryPage.tsx     # 메인 페이지
-└── App.tsx                       # 앱 루트
+│   ├── GradeHistoryPage.tsx     # 메인 페이지
+│   └── AdminPage.tsx            # 관리자 페이지
+└── App.tsx                       # 앱 루트 및 라우팅
 shared/
 └── schema.ts                     # 타입 정의 및 유틸리티
 ```
@@ -95,10 +110,65 @@ npm install
 npm run dev
 ```
 
+## 보안 및 프로덕션 배포
+
+### ⚠️ 중요: Firestore Security Rules 필수 설정
+
+현재 관리자 패널은 클라이언트 측 UI 인증만 구현되어 있습니다. **프로덕션 환경에서 사용하기 전**, Firebase Console에서 다음 Security Rules를 반드시 적용해야 합니다:
+
+```javascript
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 모든 사용자는 grades collection 읽기 가능
+    match /grades/{document=**} {
+      allow read: if true;
+      
+      // 쓰기 작업은 인증된 관리자만 가능
+      // Option 1: Firebase Authentication 사용 시
+      allow write: if request.auth != null && request.auth.token.admin == true;
+      
+      // Option 2: 특정 UID만 허용 시
+      // allow write: if request.auth != null && request.auth.uid == "YOUR_ADMIN_UID";
+    }
+  }
+}
+```
+
+### Firebase Authentication 설정 (권장)
+
+1. Firebase Console → Authentication → Sign-in methods → Email/Password 활성화
+2. 관리자 계정 생성 후 Custom Claims 설정:
+   ```javascript
+   // Firebase Admin SDK 사용
+   admin.auth().setCustomUserClaims(uid, { admin: true });
+   ```
+3. 클라이언트 코드에서 Firebase Auth 통합
+
+### 대안: 완전한 Read-Only 모드
+
+만약 관리자 기능이 불필요하다면, Security Rules를 다음과 같이 설정:
+```javascript
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /grades/{document=**} {
+      allow read: if true;
+      allow write: if false;  // 모든 쓰기 차단
+    }
+  }
+}
+```
+
 ## 최근 변경사항
+- 2025-11-12: Phase 2 기능 추가
+  - 년도/학기/과목 필터링
+  - Excel 데이터 내보내기
+  - 관리자 CRUD 패널 (보안 규칙 설정 필요)
+  - 네비게이션 바 추가
 - 2025-01-XX: 초기 프로젝트 설정
-- Firebase Firestore 통합
-- Material Design 기반 UI 구현
-- 한글 최적화 (Noto Sans KR, line-height 1.6, word-break: keep-all)
-- 차트 시각화 추가
-- 반응형 디자인 구현
+  - Firebase Firestore 통합
+  - Material Design 기반 UI 구현
+  - 한글 최적화 (Noto Sans KR, line-height 1.6, word-break: keep-all)
+  - 차트 시각화 추가
+  - 반응형 디자인 구현
